@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,15 @@ type Config struct {
 }
 
 func main() {
+	if false {
+		f, err := os.Create("/tmp/allocs.prof")
+		if err != nil {
+			panic(err)
+		}
+		defer f.Close()
+		defer pprof.Lookup("allocs").WriteTo(f, 0)
+	}
+
 	config := Config{
 		Server:     "localhost:22124",
 		ClientName: "backjam-bot",

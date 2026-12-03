@@ -7,3 +7,5 @@ require (
 	github.com/argusdusty/gofft v1.2.1
 	github.com/hajimehoshi/go-mp3 v0.3.4
 )
+
+replace github.com/hajimehoshi/go-mp3 => ./go-mp3
