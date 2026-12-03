@@ -40,8 +40,8 @@ func init() {
 
 type Frame struct {
 	header   frameheader.FrameHeader
-	sideInfo *sideinfo.SideInfo
-	mainData *maindata.MainData
+	sideInfo sideinfo.SideInfo
+	mainData maindata.MainData
 
 	mainDataBits *bits.Bits
 	store        [2][32][18]float32
@@ -63,7 +63,7 @@ func readCRC(source FullReader) error {
 	return nil
 }
 
-func Read(source FullReader, position int64, prev *Frame) (frame *Frame, startPosition int64, err error) {
+func Read(source FullReader, position int64, next, prev *Frame, buf1500 []byte) (frame *Frame, startPosition int64, err error) {
 	h, pos, err := frameheader.Read(source, position)
 	if err != nil {
 		return nil, 0, err
@@ -82,7 +82,8 @@ func Read(source FullReader, position int64, prev *Frame) (frame *Frame, startPo
 		return nil, 0, fmt.Errorf("mp3: only layer3 (want %d; got %d) is supported", consts.Layer3, h.Layer())
 	}
 
-	si, err := sideinfo.Read(source, h)
+	next.sideInfo = sideinfo.SideInfo{}
+	si, err := sideinfo.Read(source, h, &next.sideInfo)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -94,29 +95,28 @@ func Read(source FullReader, position int64, prev *Frame) (frame *Frame, startPo
 	if prev != nil {
 		prevM = prev.mainDataBits
 	}
-	md, mdb, err := maindata.Read(source, prevM, h, si)
+	_, mdb, err := maindata.Read(source, prevM, h, si, &next.mainData, buf1500)
 	if err != nil {
 		return nil, 0, err
 	}
-	nf := &Frame{
-		header:       h,
-		sideInfo:     si,
-		mainData:     md,
-		mainDataBits: mdb,
-	}
+	next.header = h
+	next.mainDataBits = mdb
 	if prev != nil {
-		nf.store = prev.store
-		nf.v_vec = prev.v_vec
+		next.store = prev.store
+		next.v_vec = prev.v_vec
 	}
-	return nf, pos, nil
+	return next, pos, nil
 }
 
 func (f *Frame) SamplingFrequency() (int, error) {
 	return f.header.SamplingFrequencyValue()
 }
 
-func (f *Frame) Decode() []byte {
-	out := make([]byte, f.header.BytesPerFrame())
+func (f *Frame) BytesPerFrame() int {
+	return f.header.BytesPerFrame()
+}
+
+func (f *Frame) Decode(out []byte) {
 	nch := f.header.NumberOfChannels()
 	for gr := 0; gr < f.header.Granules(); gr++ {
 		for ch := 0; ch < nch; ch++ {
@@ -131,7 +131,6 @@ func (f *Frame) Decode() []byte {
 			f.subbandSynthesis(gr, ch, out[consts.SamplesPerGr*4*gr:])
 		}
 	}
-	return out
 }
 
 func (f *Frame) requantizeProcessLong(gr, ch, is_pos, sfb int) {
@@ -462,7 +461,8 @@ func (f *Frame) hybridSynthesis(gr int, ch int) {
 		for i := range in {
 			in[i] = f.mainData.Is[gr][ch][sb*18+i]
 		}
-		rawout := imdct.Win(in, bt)
+		rawout := [36]float32{}
+		imdct.Win(in, bt, rawout[:])
 		// Overlapp add with stored vector into main_data vector
 		for i := 0; i < 18; i++ {
 			f.mainData.Is[gr][ch][sb*18+i] = rawout[i] + f.store[ch][sb][i]

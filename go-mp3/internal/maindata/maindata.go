@@ -79,7 +79,7 @@ func initSlen() (nSlen2 [512]int) {
 	return
 }
 
-func Read(source FullReader, prev *bits.Bits, header frameheader.FrameHeader, sideInfo *sideinfo.SideInfo) (*MainData, *bits.Bits, error) {
+func Read(source FullReader, prev *bits.Bits, header frameheader.FrameHeader, sideInfo *sideinfo.SideInfo, mainData *MainData, buffer1500 []byte) (*MainData, *bits.Bits, error) {
 	nch := header.NumberOfChannels()
 	// Calculate header audio data size
 	framesize, err := header.FrameSize()
@@ -101,23 +101,23 @@ func Read(source FullReader, prev *bits.Bits, header frameheader.FrameHeader, si
 	// two frames. main_data_begin indicates how many bytes from previous
 	// frames that should be used. This buffer is later accessed by the
 	// Bits function in the same way as the side info is.
-	m, err := read(source, prev, main_data_size, sideInfo.MainDataBegin)
+	m, err := read(source, prev, main_data_size, sideInfo.MainDataBegin, buffer1500)
 	if err != nil {
 		// This could be due to not enough data in reservoir
 		return nil, nil, err
 	}
 
 	if header.LowSamplingFrequency() == 1 {
-		return getScaleFactorsMpeg2(m, header, sideInfo)
+		return getScaleFactorsMpeg2(m, header, sideInfo, mainData)
 	}
-	return getScaleFactorsMpeg1(nch, m, header, sideInfo)
+	return getScaleFactorsMpeg1(nch, m, header, sideInfo, mainData)
 }
 
-func getScaleFactorsMpeg2(m *bits.Bits, header frameheader.FrameHeader, sideInfo *sideinfo.SideInfo) (*MainData, *bits.Bits, error) {
+func getScaleFactorsMpeg2(m *bits.Bits, header frameheader.FrameHeader, sideInfo *sideinfo.SideInfo, mainData *MainData) (*MainData, *bits.Bits, error) {
 
 	nch := header.NumberOfChannels()
 
-	md := &MainData{}
+	md := mainData
 
 	for ch := 0; ch < nch; ch++ {
 		part_2_start := m.BitPos()
@@ -177,8 +177,8 @@ func getScaleFactorsMpeg2(m *bits.Bits, header frameheader.FrameHeader, sideInfo
 	return md, m, nil
 }
 
-func getScaleFactorsMpeg1(nch int, m *bits.Bits, header frameheader.FrameHeader, sideInfo *sideinfo.SideInfo) (*MainData, *bits.Bits, error) {
-	md := &MainData{}
+func getScaleFactorsMpeg1(nch int, m *bits.Bits, header frameheader.FrameHeader, sideInfo *sideinfo.SideInfo, mainData *MainData) (*MainData, *bits.Bits, error) {
+	md := mainData
 	for gr := 0; gr < 2; gr++ {
 		for ch := 0; ch < nch; ch++ {
 			part_2_start := m.BitPos()
@@ -269,24 +269,24 @@ func getScaleFactorsMpeg1(nch int, m *bits.Bits, header frameheader.FrameHeader,
 	return md, m, nil
 }
 
-func read(source FullReader, prev *bits.Bits, size int, offset int) (*bits.Bits, error) {
+func read(source FullReader, prev *bits.Bits, size int, offset int, buffer1500 []byte) (*bits.Bits, error) {
 	if size > 1500 {
 		return nil, fmt.Errorf("mp3: size = %d", size)
 	}
 	// Check that there's data available from previous frames if needed
+	buf := buffer1500
 	if prev != nil && offset > prev.LenInBytes() {
 		// No, there is not, so we skip decoding this frame, but we have to
 		// read the main_data bits from the bitstream in case they are needed
 		// for decoding the next frame.
-		buf := make([]byte, size)
-		if n, err := source.ReadFull(buf); n < size {
+		if n, err := source.ReadFull(buf[:size]); n < size {
 			if err == io.EOF {
 				return nil, &consts.UnexpectedEOF{"maindata.Read (1)"}
 			}
 			return nil, err
 		}
 		// TODO: Define a special error and enable to continue the next frame.
-		return bits.Append(prev, buf), nil
+		return bits.Append(prev, buf[:size]), nil
 	}
 	// Copy data from previous frames
 	vec := []byte{}
@@ -294,12 +294,11 @@ func read(source FullReader, prev *bits.Bits, size int, offset int) (*bits.Bits,
 		vec = prev.Tail(offset)
 	}
 	// Read the main_data from file
-	buf := make([]byte, size)
-	if n, err := source.ReadFull(buf); n < size {
+	if n, err := source.ReadFull(buf[:size]); n < size {
 		if err == io.EOF {
 			return nil, &consts.UnexpectedEOF{"maindata.Read (2)"}
 		}
 		return nil, err
 	}
-	return bits.New(append(vec, buf...)), nil
+	return bits.New(append(vec, buf[:size]...)), nil
 }

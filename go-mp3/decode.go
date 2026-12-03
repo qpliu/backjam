@@ -32,14 +32,19 @@ type Decoder struct {
 	length        int64
 	frameStarts   []int64
 	buf           []byte
-	frame         *frame.Frame
+	bufLen        int
+	frame         frame.Frame
+	prevFrame     frame.Frame
 	pos           int64
 	bytesPerFrame int64
+	buf1500       [1500]byte
 }
 
 func (d *Decoder) readFrame() error {
 	var err error
-	d.frame, _, err = frame.Read(d.source, d.source.pos, d.frame)
+	d.prevFrame = d.frame
+	d.frame = frame.Frame{}
+	_, _, err = frame.Read(d.source, d.source.pos, &d.frame, &d.prevFrame, d.buf1500[:])
 	if err != nil {
 		if err == io.EOF {
 			return io.EOF
@@ -50,19 +55,26 @@ func (d *Decoder) readFrame() error {
 		}
 		return err
 	}
-	d.buf = append(d.buf, d.frame.Decode()...)
+	if len(d.buf) < d.bufLen + d.frame.BytesPerFrame() {
+		buf := make([]byte, d.bufLen + d.frame.BytesPerFrame())
+		copy(buf, d.buf)
+		d.buf = buf
+	}
+	d.frame.Decode(d.buf[d.bufLen:])
+	d.bufLen += d.frame.BytesPerFrame()
 	return nil
 }
 
 // Read is io.Reader's Read.
 func (d *Decoder) Read(buf []byte) (int, error) {
-	for len(d.buf) == 0 {
+	for d.bufLen == 0 {
 		if err := d.readFrame(); err != nil {
 			return 0, err
 		}
 	}
-	n := copy(buf, d.buf)
-	d.buf = d.buf[n:]
+	n := copy(buf, d.buf[:d.bufLen])
+	copy(d.buf, d.buf[n:])
+	d.bufLen -= n
 	d.pos += int64(n)
 	return n, nil
 }
@@ -93,7 +105,8 @@ func (d *Decoder) Seek(offset int64, whence int) (int64, error) {
 	}
 	d.pos = npos
 	d.buf = nil
-	d.frame = nil
+	d.frame = frame.Frame{}
+	d.prevFrame = frame.Frame{}
 	f := d.pos / d.bytesPerFrame
 	// If the frame is not first, read the previous ahead of reading that
 	// because the previous frame can affect the targeted frame.

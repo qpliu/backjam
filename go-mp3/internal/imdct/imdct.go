@@ -78,8 +78,7 @@ func init() {
 	}
 }
 
-func Win(in []float32, blockType int) []float32 {
-	out := make([]float32, 36)
+func Win(in []float32, blockType int, out []float32) []float32 {
 	if blockType == 2 {
 		iwd := imdctWinData[blockType]
 		const N = 12
@@ -92,7 +91,7 @@ func Win(in []float32, blockType int) []float32 {
 				out[6*i+p+6] += sum * iwd[p]
 			}
 		}
-		return out
+		return out[:]
 	}
 	const N = 36
 	iwd := imdctWinData[blockType]
@@ -103,5 +102,5 @@ func Win(in []float32, blockType int) []float32 {
 		}
 		out[p] = sum * iwd[p]
 	}
-	return out
+	return out[:]
 }
