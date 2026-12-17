@@ -11,11 +11,17 @@ import (
 )
 
 type Config struct {
-	Server     string
-	ClientName string
-	Dir        string
-	Users      []string
-	Defaults   File
+	Server        string
+	Dir           string
+	Users         []string
+	Defaults      File
+	ClientConfigs []ClientConfig
+}
+
+type ClientConfig struct {
+	ClientName   string
+	InstrumentID int
+	StemNames    []string
 }
 
 func main() {
@@ -29,9 +35,8 @@ func main() {
 	}
 
 	config := Config{
-		Server:     "localhost:22124",
-		ClientName: "backjam-bot",
-		Dir:        "./music",
+		Server: "localhost:22124",
+		Dir:    "./music",
 		Defaults: File{
 			Bar:    4,
 			Volume: 45,
@@ -39,6 +44,26 @@ func main() {
 				"vocals": StemFile{
 					Volume: 70,
 				},
+			},
+		},
+		ClientConfigs: []ClientConfig{
+			{
+				ClientName: "backjam-bot",
+			},
+			{
+				ClientName:   "backjam-bot:bass",
+				InstrumentID: 5,
+				StemNames:    []string{"bass"},
+			},
+			{
+				ClientName:   "backjam-bot:drum",
+				InstrumentID: 1,
+				StemNames:    []string{"drums"},
+			},
+			{
+				ClientName:   "backjam-bot:vox",
+				InstrumentID: 10,
+				StemNames:    []string{"vocals"},
 			},
 		},
 	}
@@ -54,7 +79,7 @@ func main() {
 		panic(err.Error())
 	}
 
-	streamer, err := NewStreamer(config.Server, config.ClientName)
+	streamer, err := NewStreamer(config.Server, config.ClientConfigs)
 	if err != nil {
 		panic(err.Error())
 	}
@@ -74,7 +99,7 @@ func ChatCommandHandler(config Config, files *Files, streamer *Streamer, wg *syn
 		user, text, _ := strings.Cut(text, "</b></font> ")
 		cmd, arg, _ := strings.Cut(text, " ")
 
-		if user == "" || user == config.ClientName {
+		if user == "" || len(config.ClientConfigs) == 0 || user == config.ClientConfigs[0].ClientName {
 			return
 		}
 		if len(config.Users) > 0 {

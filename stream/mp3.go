@@ -26,7 +26,7 @@ func MP3Stream(filename string, offset time.Duration) (Stream, error) {
 		file.Close()
 		return nil, err
 	}
-	seekTarget := 4*(int64(decoder.SampleRate())*int64(offset)/int64(time.Second))
+	seekTarget := 4 * (int64(decoder.SampleRate()) * int64(offset) / int64(time.Second))
 	if seekTarget >= decoder.Length() {
 		seekTarget = decoder.Length() - 1
 	}
