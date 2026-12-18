@@ -6,14 +6,15 @@ import (
 )
 
 type clickStream struct {
-	stream        Stream
-	offset        int
-	clickInterval int
-	clickCount    int
-	sampleRate    int
-	index         int
-	clickIndex    int
-	clickSamples  []float64
+	stream           Stream
+	offset           int
+	clickInterval    int
+	clickCount       int
+	clickSilentCount int
+	sampleRate       int
+	index            int
+	clickIndex       int
+	clickSamples     []float64
 }
 
 const (
@@ -23,7 +24,7 @@ const (
 	clickFrequency = 1000
 )
 
-func ClickStream(offset, clickInterval time.Duration, clickCount, sampleRate int, clickVolume float64, stream Stream) Stream {
+func ClickStream(offset, clickInterval time.Duration, clickCount, clickSilentCount, sampleRate int, clickVolume float64, stream Stream) Stream {
 	if clickCount <= 0 {
 		return stream
 	}
@@ -41,14 +42,15 @@ func ClickStream(offset, clickInterval time.Duration, clickCount, sampleRate int
 		clickSamples[i] = clickVolume * 0.7 * 32767 * a * math.Sin(omega*float64(t))
 	}
 	return &clickStream{
-		stream:        stream,
-		offset:        int(float64(offset) * float64(sampleRate) / float64(time.Second)),
-		clickInterval: int(float64(clickInterval) * float64(sampleRate) / float64(time.Second)),
-		clickCount:    clickCount,
-		sampleRate:    sampleRate,
-		index:         0,
-		clickIndex:    0,
-		clickSamples:  clickSamples,
+		stream:           stream,
+		offset:           int(float64(offset) * float64(sampleRate) / float64(time.Second)),
+		clickInterval:    int(float64(clickInterval) * float64(sampleRate) / float64(time.Second)),
+		clickCount:       clickCount,
+		clickSilentCount: clickSilentCount,
+		sampleRate:       sampleRate,
+		index:            0,
+		clickIndex:       0,
+		clickSamples:     clickSamples,
 	}
 }
 
@@ -88,11 +90,13 @@ func (s *clickStream) Read(buffer [][Channels]float64) (int, error) {
 			s.clickIndex++
 			continue
 		}
-		for i, clickSample := range s.clickSamples {
-			j := s.clickIndex*s.clickInterval + i - index
-			if j >= 0 && j < count {
-				for ch := range Channels {
-					buffer[j][ch] += clickSample
+		if s.clickIndex >= s.clickSilentCount {
+			for i, clickSample := range s.clickSamples {
+				j := s.clickIndex*s.clickInterval + i - index
+				if j >= 0 && j < count {
+					for ch := range Channels {
+						buffer[j][ch] += clickSample
+					}
 				}
 			}
 		}

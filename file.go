@@ -22,6 +22,7 @@ type File struct {
 	Description     string
 	Tempo           int
 	CountIn         int
+	CountInSilent   int
 	CountInOffsetMs int
 	Bar             int
 	Bars            map[string]float64

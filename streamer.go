@@ -222,7 +222,7 @@ func (s *Streamer) Stream(file *File, params StreamerParams) error {
 			}
 			countInOffset := time.Millisecond * time.Duration(float64(file.CountInOffsetMs)*100/float64(speed))
 			clickInterval := time.Duration(int64(float64(time.Minute) / float64(file.Tempo) * 100 / float64(speed)))
-			str = stream.ClickStream(countInOffset, clickInterval, file.CountIn, SampleRate, 1.0/float64(nstrs), str)
+			str = stream.ClickStream(countInOffset, clickInterval, file.CountIn, file.CountInSilent, SampleRate, 1.0/float64(nstrs), str)
 		}
 		strs[i] = str
 	}
