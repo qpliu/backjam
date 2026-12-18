@@ -23,7 +23,7 @@ const (
 	clickFrequency = 1000
 )
 
-func ClickStream(offset, clickInterval time.Duration, clickCount, sampleRate int, stream Stream) Stream {
+func ClickStream(offset, clickInterval time.Duration, clickCount, sampleRate int, clickVolume float64, stream Stream) Stream {
 	if clickCount <= 0 {
 		return stream
 	}
@@ -38,7 +38,7 @@ func ClickStream(offset, clickInterval time.Duration, clickCount, sampleRate int
 		} else {
 			a = math.Exp(-float64(t-clickAttack) / float64(clickDecay))
 		}
-		clickSamples[i] = 0.7 * 32767 * a * math.Sin(omega*float64(t))
+		clickSamples[i] = clickVolume * 0.7 * 32767 * a * math.Sin(omega*float64(t))
 	}
 	return &clickStream{
 		stream:        stream,

@@ -146,12 +146,14 @@ func (s *Streamer) Stream(file *File, params StreamerParams) error {
 	offset := file.GetOffset(params.Tag)
 	chatMessages := file.GetChatMessages()
 	strs := make([]stream.Stream, len(s.clients))
+	nstrs := 0
 	if len(file.Stems) == 0 {
 		str1, err := stream.MP3Stream(file.AudioFileName, offset)
 		if err != nil {
 			return err
 		}
 		strs[0] = str1
+		nstrs++
 	} else {
 		streams := make([][]stream.Stream, len(s.clients))
 		tags := make([][]string, len(s.clients))
@@ -190,6 +192,7 @@ func (s *Streamer) Stream(file *File, params StreamerParams) error {
 		for i := range s.clients {
 			if len(streams[i]) > 0 {
 				strs[i] = stream.MixerStream(streams[i], tags[i], streamVolumes[i])
+				nstrs++
 			}
 		}
 	}
@@ -219,7 +222,7 @@ func (s *Streamer) Stream(file *File, params StreamerParams) error {
 			}
 			countInOffset := time.Millisecond * time.Duration(float64(file.CountInOffsetMs)*100/float64(speed))
 			clickInterval := time.Duration(int64(float64(time.Minute) / float64(file.Tempo) * 100 / float64(speed)))
-			str = stream.ClickStream(countInOffset, clickInterval, file.CountIn, SampleRate, str)
+			str = stream.ClickStream(countInOffset, clickInterval, file.CountIn, SampleRate, 1.0/float64(nstrs), str)
 		}
 		strs[i] = str
 	}
