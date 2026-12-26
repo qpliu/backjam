@@ -35,6 +35,8 @@ type File struct {
 	Volume     int
 	PitchShift int
 	Stems      map[string]StemFile
+
+	Redirect string
 }
 
 type StemFile struct {
@@ -162,8 +164,21 @@ func (fs *Files) LoadFile(arg string, defaults File) (*File, error) {
 			Volume: defaults.Volume,
 		}
 		name := filepath.Join(fs.dir, matching[0])
-		if _, err := toml.DecodeFile(fmt.Sprintf("%s.toml", name), f); err != nil {
-			return nil, err
+		for range 10 {
+			if _, err := toml.DecodeFile(fmt.Sprintf("%s.toml", name), f); err != nil {
+				return nil, err
+			}
+			if f.Redirect == "" {
+				break
+			}
+			name = filepath.Join(fs.dir, f.Redirect)
+			f = &File{
+				Bar:    defaults.Bar,
+				Volume: defaults.Volume,
+			}
+		}
+		if f.Redirect != "" {
+			return nil, fmt.Errorf("exceeded maximum redirects")
 		}
 		if f.AudioFileName != "" {
 			f.AudioFileName = filepath.Join(fs.dir, f.AudioFileName)
